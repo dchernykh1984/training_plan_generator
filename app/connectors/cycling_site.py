@@ -115,6 +115,11 @@ class CyclingSiteConnector(WorkoutConnector):
                 f" {creds.url or 'no address'}, not {origin}"
             )
         token = creds.password.strip()
+        if not token or any(ch.isspace() for ch in token):
+            raise RuntimeError(
+                f"The token of {creds.login!r} has a space or a line break in it:"
+                " keep the token alone as the password"
+            )
         self._origin = origin
         session = requests.Session()
         session.headers["Authorization"] = f"Bearer {token}"
