@@ -125,7 +125,7 @@ class CyclingSiteConnector(WorkoutConnector):
                 f"The account {creds.login!r} is kept for"
                 f" {creds.url or 'no address'}, not {origin}"
             )
-        token = creds.password.strip()
+        token = (creds.password or "").strip()  # KeePass gives None for none
         # A token is printable ASCII: anything else -- a space, a line break, a
         # letter of another script -- is not one, and no header carries it.
         if not token or not all("!" <= ch <= "~" for ch in token):

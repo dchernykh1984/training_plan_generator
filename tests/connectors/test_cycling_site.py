@@ -196,7 +196,12 @@ def test_an_id_given_back_twice_says_the_first_was_replaced():
 
 
 def test_a_token_that_is_empty_or_not_ascii_is_refused_without_saying_it():
-    for token, said in (("", "is empty"), ("\ufeffSECRET", "outside ASCII")):
+    # None: a KeePass entry with no password
+    for token, said in (
+        ("", "is empty"),
+        (None, "is empty"),
+        ("\ufeffSECRET", "outside ASCII"),
+    ):
         with patch("app.connectors.cycling_site.requests.Session") as session:
             with pytest.raises(RuntimeError, match=said) as refused:
                 _connector().login(_creds(token=token))
