@@ -14,6 +14,7 @@ CONNECTOR_TYPES: tuple[str, ...] = (
     "zwift",
     "erg-file",
     "fit-file",
+    "cycling-site",
 )
 
 

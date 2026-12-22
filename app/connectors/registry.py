@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 from app.adapters.base import PayloadAdapter
+from app.adapters.cycling_site_workout import CyclingSiteWorkoutAdapter
 from app.adapters.erg_workout import ErgWorkoutAdapter
 from app.adapters.fit_workout import FitWorkoutAdapter
 from app.adapters.garmin_workout import GarminWorkoutAdapter
 from app.adapters.intervals_workout import IntervalsWorkoutAdapter
 from app.adapters.zwift_workout import ZwiftWorkoutAdapter
 from app.connectors.base import WorkoutConnector
+from app.connectors.cycling_site import CyclingSiteConnector
 from app.connectors.erg_file import ErgFileConnector
 from app.connectors.fit_file import FitFileConnector
 from app.connectors.folder import FolderConnector
@@ -20,6 +22,7 @@ CONNECTORS: dict[str, type[WorkoutConnector]] = {
     "zwift": ZwiftConnector,
     "erg-file": ErgFileConnector,
     "fit-file": FitFileConnector,
+    "cycling-site": CyclingSiteConnector,
 }
 
 PAYLOAD_ADAPTERS: dict[str, type[PayloadAdapter]] = {
@@ -28,6 +31,7 @@ PAYLOAD_ADAPTERS: dict[str, type[PayloadAdapter]] = {
     "zwift": ZwiftWorkoutAdapter,
     "erg-file": ErgWorkoutAdapter,
     "fit-file": FitWorkoutAdapter,
+    "cycling-site": CyclingSiteWorkoutAdapter,
 }
 
 
