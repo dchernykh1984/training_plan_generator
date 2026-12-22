@@ -48,6 +48,8 @@ def _upload_args(
     keepass_password=None,
     login=None,
     output_dir=None,
+    site_url=None,
+    member=None,
 ):
     import argparse
 
@@ -62,6 +64,8 @@ def _upload_args(
         keepass_password=keepass_password,
         login=login,
         output_dir=output_dir,
+        site_url=site_url,
+        member=member,
     )
     return ns
 
@@ -621,3 +625,84 @@ def test_upload_writes_a_fit_file(tmp_path):
     assert _cmd_upload(args) == 0
     data = (tmp_path / "2026-11-20_3x8_cycling_intervals.fit").read_bytes()
     assert data[8:12] == b".FIT"
+
+
+# --- cycling-site: the site's address, the personal token, a coach's member ---
+
+_SITE = "https://universalbicycle.team"
+
+
+def _site_creds(tmp_path):
+    p = tmp_path / "creds.json"
+    entry = {"service": "cycling-site", "url": f"{_SITE}/ru/", "login": "rider"}
+    p.write_text(json.dumps([{**entry, "password": "personal-token"}]))
+    return p
+
+
+def _site_upload(tmp_path, **kwargs):
+    from app.connectors.cycling_site import CyclingSiteConnector
+
+    connector = MagicMock(spec=CyclingSiteConnector)
+    connector.upload.return_value = "42"
+    args = _upload_args(
+        tmp_path,
+        connector="cycling-site",
+        creds_json=str(_site_creds(tmp_path)),
+        **kwargs,
+    )
+    with patch("app.cli.get_connector", return_value=connector):
+        return _cmd_upload(args), connector
+
+
+def test_the_site_s_account_is_found_by_its_host_and_a_coach_s_member_passed_on(
+    tmp_path,
+):
+    result, connector = _site_upload(tmp_path, site_url=_SITE, member=7)
+    assert result == 0
+    assert (connector.site, connector.member) == (_SITE, 7)
+    assert connector.login.call_args[0][0].password == "personal-token"
+    connector.upload.assert_called_once()
+
+
+def test_the_site_needs_its_address(tmp_path, capsys):
+    result, connector = _site_upload(tmp_path)
+    assert result == 1
+    assert "--site-url is required for cycling-site" in capsys.readouterr().err
+    connector.login.assert_not_called()
+
+
+def test_the_site_s_address_needs_its_scheme(tmp_path, capsys):
+    result, _ = _site_upload(tmp_path, site_url="universalbicycle.team")
+    assert result == 1
+    assert "https://host" in capsys.readouterr().err
+
+
+def test_site_options_are_only_for_the_site(tmp_path, capsys):
+    service = _upload_args(
+        tmp_path, creds_json=str(_write_garmin_creds(tmp_path)), site_url=_SITE
+    )
+    assert _cmd_upload(service) == 1
+    folder = _upload_args(
+        tmp_path, connector="zwift", provider=None, output_dir=str(tmp_path), member=7
+    )
+    assert _cmd_upload(folder) == 1
+    err = capsys.readouterr().err
+    assert "only for cycling-site, not garmin" in err
+    assert "only for cycling-site, not zwift" in err
+
+
+def test_the_parser_takes_the_site_s_address_and_a_member():
+    args = _build_parser().parse_args(
+        [
+            "upload",
+            "--plan",
+            "plan.json",
+            "--connector",
+            "cycling-site",
+            "--site-url",
+            _SITE,
+            "--member",
+            "7",
+        ]
+    )
+    assert (args.site_url, args.member) == (_SITE, 7)
