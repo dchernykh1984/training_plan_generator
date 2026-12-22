@@ -44,7 +44,9 @@ def _logged_in(*answers, member=None, site=_SITE, creds=None, posts=()):
 
 def test_login_sends_the_personal_token_and_reads_the_ftp_to_check_it():
     _, session = _logged_in(_response({"accepted": None}), creds=_creds(f" {_TOKEN}\n"))
-    assert session.headers["Authorization"] == f"Bearer {_TOKEN}"
+    # the token as the requests' own auth: no ~/.netrc entry is read over it
+    sent = session.auth(requests.Request("GET", f"{_API}/ftp").prepare())
+    assert sent.headers["Authorization"] == f"Bearer {_TOKEN}"
     assert session.headers["User-Agent"] == "training-plan-generator"
     session.get.assert_called_once_with(
         f"{_API}/ftp", params={}, timeout=30, allow_redirects=False
@@ -234,3 +236,17 @@ def test_a_host_urllib3_refuses_says_the_site_could_not_be_reached():
     # (review) urllib3's own refusal, a ValueError, ended the CLI in a traceback
     with pytest.raises(RuntimeError, match="could not be reached"):
         _logged_in(ValueError("label empty or too long"))
+
+
+def test_a_netrc_entry_never_takes_the_token_s_place(tmp_path, monkeypatch):
+    # (review) a ~/.netrc entry for the site, or a default one, replaced the Bearer
+    # token with Basic auth: the site refused it, and the netrc password went there
+    from app.connectors.cycling_site import _Bearer
+
+    netrc = tmp_path / "netrc"
+    netrc.write_text("default login someone password netrc-secret\n")
+    monkeypatch.setenv("NETRC", str(netrc))
+    session = requests.Session()
+    session.auth = _Bearer(_TOKEN)
+    sent = session.prepare_request(requests.Request("GET", f"{_API}/ftp"))
+    assert sent.headers["Authorization"] == f"Bearer {_TOKEN}"
