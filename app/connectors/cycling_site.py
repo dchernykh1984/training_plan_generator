@@ -66,6 +66,18 @@ def site_host(site: str) -> str:
     return host_of(site_origin(site))
 
 
+class _Bearer(requests.auth.AuthBase):
+    """The token as the requests' own auth: requests then reads no ~/.netrc entry
+    over it, which would send another password in its place."""
+
+    def __init__(self, token: str) -> None:
+        self._token = token
+
+    def __call__(self, request: requests.PreparedRequest) -> requests.PreparedRequest:
+        request.headers["Authorization"] = f"Bearer {self._token}"
+        return request
+
+
 def _json_detail(response: requests.Response) -> str | None:
     """The API's own words for an error, None for an answer that is not its JSON."""
     try:
@@ -143,7 +155,7 @@ class CyclingSiteConnector(WorkoutConnector):
         # environment names is asked to carry its token; over https the
         # environment's CA bundle is kept.
         session.trust_env = urlparse(origin).scheme == "https"
-        session.headers["Authorization"] = f"Bearer {token}"
+        session.auth = _Bearer(token)
         session.headers["User-Agent"] = "training-plan-generator"
         try:
             # Reading the FTP checks the token -- and a coach's right to the
