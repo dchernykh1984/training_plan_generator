@@ -835,7 +835,7 @@ class TargetDialog(QDialog):
         # digits alone: a locale's group separator ("1,234") would not read as an id
         self._member.setValidator(
             QRegularExpressionValidator(
-                QRegularExpression(r"[1-9]\d{0,9}"), self._member
+                QRegularExpression(r"\s*[1-9]\d{0,9}\s*"), self._member
             )
         )
         self._member.setPlaceholderText("Optional: a member you mentor")
