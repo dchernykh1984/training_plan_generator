@@ -14,6 +14,7 @@ from PySide6.QtGui import (
     QBrush,
     QColor,
     QIcon,
+    QIntValidator,
     QLinearGradient,
     QPainter,
     QPainterPath,
@@ -61,7 +62,12 @@ if TYPE_CHECKING:
     from app.models.workout import WorkoutPlan
     from app.run_log import RunLogger
 
-_KNOWN_CREDENTIAL_URLS = ("https://connect.garmin.com", "https://intervals.icu")
+_KNOWN_CREDENTIAL_URLS = (
+    "https://connect.garmin.com",
+    "https://intervals.icu",
+    # cycling-site: the site's own address, whose host also finds a KeePass entry.
+    "https://universalbicycle.team",
+)
 
 # How the app calls itself to the user and to the OS shell. The macOS dock and
 # task switcher read this from the frozen bundle's Info.plist (see the build
@@ -80,6 +86,8 @@ class ResolvedTarget:
     credential: CredentialEntry | None = None
     # For a connector that writes files; empty means its own default folder.
     folder: str = ""
+    # cycling-site: a mentored member's id; None for one's own Training.
+    member: int | None = None
 
 
 # ---------------------------------------------------------------------------
@@ -186,6 +194,7 @@ class UploadWorker(QThread):
         """Upload every plan to one target. Returns the number of failures."""
         import logging
 
+        from app.connectors.cycling_site import CyclingSiteConnector, site_host
         from app.connectors.folder import FolderConnector
         from app.connectors.registry import get_adapter, get_connector
 
@@ -207,7 +216,17 @@ class UploadWorker(QThread):
                 f"Writing {connector.extension} files to {connector.folder}"
             )
         else:
-            creds = self._get_creds(entry, target.connector, log)
+            lookup = target.connector
+            if isinstance(connector, CyclingSiteConnector) and entry is not None:
+                # The site is the credential's address; its host finds the entry.
+                try:
+                    lookup = site_host(entry.url)
+                except RuntimeError as exc:
+                    self.log_line.emit(f"[ERROR] Credentials: {exc}")
+                    log.error(f"credentials error: {exc}")
+                    return len(plans)
+                connector.site, connector.member = entry.url, target.member
+            creds = self._get_creds(entry, target.connector, lookup, log)
             if creds is None:
                 return len(plans)
 
@@ -271,7 +290,11 @@ class UploadWorker(QThread):
         return True
 
     def _get_creds(
-        self, entry: CredentialEntry | None, connector: str, log: RunLogger
+        self,
+        entry: CredentialEntry | None,
+        connector: str,
+        lookup: str,
+        log: RunLogger,
     ) -> Credentials | None:
         from app.credentials.base import CredentialRequest, Credentials
 
@@ -284,12 +307,13 @@ class UploadWorker(QThread):
                     entry.keepass_path, self._keepass_passwords, self._kp_providers
                 )
                 # The provider matches request.url as a *substring* of the
-                # KeePass entry URL, so pass the connector name here exactly
-                # like the CLI does. Passing the full stored URL would reject
-                # entries whose URL is shorter (e.g. "connect.garmin.com").
+                # KeePass entry URL, so pass the connector name (a site's host)
+                # here exactly like the CLI does. Passing the full stored URL
+                # would reject entries whose URL is shorter
+                # (e.g. "connect.garmin.com").
                 request = CredentialRequest(
                     service=entry.service,
-                    url=connector,
+                    url=lookup,
                     login=entry.login or None,
                 )
                 return provider.get(request)
@@ -342,6 +366,8 @@ def _target_label(target: UploadTarget, entries: list[CredentialEntry]) -> str:
         if target.credential_login
         else target.credential_service
     )
+    if target.member is not None:
+        label += f", member {target.member}"
     cred = _find_credential(entries, target.credential_service, target.credential_login)
     return label if cred is not None else label + "  [missing]"
 
@@ -747,6 +773,13 @@ class TargetDialog(QDialog):
         folder_layout.addWidget(browse)
         form.addRow("Folder:", self._folder_row)
 
+        # cycling-site: a coach plans a mentored member's Training by their id.
+        member = target.member if target is not None else None
+        self._member = QLineEdit("" if member is None else str(member))
+        self._member.setValidator(QIntValidator(1, 2**31 - 1, self._member))
+        self._member.setPlaceholderText("Optional: a member you mentor")
+        form.addRow("Member id:", self._member)
+
         btns = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
         )
@@ -766,6 +799,7 @@ class TargetDialog(QDialog):
         folder_cls = folder_connector_class(self._connector.currentText())
         self._form.setRowVisible(self._credential, folder_cls is None)
         self._form.setRowVisible(self._folder_row, folder_cls is not None)
+        self._form.setRowVisible(self._member, self._takes_member())
         if folder_cls is None:
             self._ok_btn.setEnabled(self._credential.count() > 0)
             return
@@ -775,6 +809,12 @@ class TargetDialog(QDialog):
         self._ok_btn.setEnabled(
             folder_cls.has_default_folder or bool(self._folder.text().strip())
         )
+
+    def _takes_member(self) -> bool:
+        from app.connectors.cycling_site import CyclingSiteConnector
+        from app.connectors.registry import CONNECTORS
+
+        return CONNECTORS.get(self._connector.currentText()) is CyclingSiteConnector
 
     def _browse_folder(self) -> None:
         path = QFileDialog.getExistingDirectory(
@@ -790,10 +830,12 @@ class TargetDialog(QDialog):
         if folder_connector_class(connector) is not None:
             return UploadTarget(connector=connector, folder=self._folder.text().strip())
         cred: CredentialEntry | None = self._credential.currentData()
+        member = self._member.text().strip()
         return UploadTarget(
             connector=connector,
             credential_service=cred.service if cred else "",
             credential_login=cred.login if cred else "",
+            member=int(member) if member and self._takes_member() else None,
         )
 
 
@@ -964,7 +1006,9 @@ class UploadTab(QWidget):
             if cred is None:
                 missing.append(f"{target.connector} / {target.credential_service}")
             else:
-                resolved.append(ResolvedTarget(target.connector, cred))
+                resolved.append(
+                    ResolvedTarget(target.connector, cred, member=target.member)
+                )
         return resolved, missing
 
     def _prompt_keepass_passwords(
