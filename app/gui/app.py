@@ -669,20 +669,36 @@ class CredentialsTab(QWidget):
             for i, e in enumerate(self._entries)
         )
         if clash:
+            # A KeePass entry is found by its Title: the login tells two apart.
+            advice = (
+                "give this one another login (its KeePass user name)"
+                if entry.source == "keepass"
+                else "give this one another name"
+            )
             QMessageBox.warning(
                 self,
                 "Account exists",
                 f"An account named {entry.service!r} with login {entry.login!r}"
-                " exists already: give this one another name.",
+                f" exists already: {advice}.",
             )
         return clash
 
-    def _add(self) -> None:
-        dlg = CredentialDialog(parent=self)
-        if dlg.exec() == QDialog.DialogCode.Accepted:
+    def _asked(
+        self, entry: CredentialEntry | None, row: int | None = None
+    ) -> CredentialEntry | None:
+        """The account as the dialog gives it, asked again with what was typed
+        while it clashes with another one; None if cancelled."""
+        while True:
+            dlg = CredentialDialog(entry=entry, parent=self)
+            if dlg.exec() != QDialog.DialogCode.Accepted:
+                return None
             entry = dlg.result_entry()
-            if self._taken(entry):
-                return
+            if not self._taken(entry, row):
+                return entry
+
+    def _add(self) -> None:
+        entry = self._asked(None)
+        if entry is not None:
             self._entries.append(entry)
             self._store.save_credentials(self._entries)
             self._refresh_table()
@@ -691,11 +707,8 @@ class CredentialsTab(QWidget):
         row = self._table.currentRow()
         if row < 0:
             return
-        dlg = CredentialDialog(entry=self._entries[row], parent=self)
-        if dlg.exec() != QDialog.DialogCode.Accepted:
-            return
-        entry = dlg.result_entry()
-        if self._taken(entry, row):
+        entry = self._asked(self._entries[row], row)
+        if entry is None:
             return
         self._entries[row] = entry
         self._store.save_credentials(self._entries)

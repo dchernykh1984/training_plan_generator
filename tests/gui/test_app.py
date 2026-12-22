@@ -615,8 +615,31 @@ def test_credentials_tab_add_credential(qtbot, store: ConfigStore, monkeypatch) 
     assert store.load_credentials()[0].login == "me@x"
 
 
+def _dialog_answering(monkeypatch, typed, *answers):
+    """A credential dialog answering each exec in turn with `typed`; the entries it
+    was opened with are kept."""
+    shown: list = []
+    queue = list(answers)
+
+    class _Dialog:
+        def __init__(self, entry=None, parent=None):
+            shown.append(entry)
+
+        def exec(self):
+            return queue.pop(0)
+
+        def result_entry(self):
+            return typed
+
+    monkeypatch.setattr("app.gui.app.CredentialDialog", _Dialog)
+    return shown
+
+
+@pytest.mark.parametrize(
+    ("source", "advice"), [("manual", "another name"), ("keepass", "another login")]
+)
 def test_credentials_tab_refuses_a_second_account_of_one_name_and_login(
-    qtbot, store: ConfigStore, monkeypatch
+    qtbot, store: ConfigStore, monkeypatch, source, advice
 ) -> None:
     # A target finds its account by name and login: of two alike it took the first,
     # whatever site the second was for.
@@ -627,20 +650,24 @@ def test_credentials_tab_refuses_a_second_account_of_one_name_and_login(
     monkeypatch.setattr(
         "app.gui.app.QMessageBox.warning", lambda *a, **k: warned.append(a[2])
     )
-
-    class _AcceptDialog:
-        def __init__(self, *a, **k):
-            pass
-
-        def exec(self):
-            return QDialog.DialogCode.Accepted
-
-        def result_entry(self):
-            return CredentialEntry(_GARMIN_CRED.service, "https://other", "me@x")
-
-    monkeypatch.setattr("app.gui.app.CredentialDialog", _AcceptDialog)
+    typed = CredentialEntry(
+        _GARMIN_CRED.service, "https://other", "me@x", source=source
+    )
+    accepted, cancelled = QDialog.DialogCode.Accepted, QDialog.DialogCode.Rejected
+    shown = _dialog_answering(monkeypatch, typed, accepted, cancelled)
     tab._add()
-    assert len(store.load_credentials()) == 1 and "exists already" in warned[0]
+    assert len(store.load_credentials()) == 1 and advice in warned[0]
+    assert shown == [None, typed]  # asked again with what was typed, the token too
+
+
+def test_credentials_tab_edits_an_account_into_its_own_name_and_login(
+    qtbot, store: ConfigStore, monkeypatch
+) -> None:
+    store.save_credentials([_GARMIN_CRED])
+    tab = CredentialsTab(store)
+    qtbot.addWidget(tab)
+    typed = CredentialEntry(_GARMIN_CRED.service, "https://other", "me@x")
+    _dialog_answering(monkeypatch, typed, QDialog.DialogCode.Accepted)
     tab._table.setCurrentCell(0, 0)
     tab._edit()  # the account itself, changed: not another one
     assert store.load_credentials()[0].url == "https://other"
