@@ -14,10 +14,10 @@ def host_of(url: str) -> str:
     ``https://UniversalBicycle.team:443/ru/`` is ``universalbicycle.team``; "" for
     none."""
     url = url.strip()
-    address = urlparse(url if "://" in url else f"https://{url}")
     try:
+        address = urlparse(url if "://" in url else f"https://{url}")
         host, port = (address.hostname or "").rstrip("."), address.port
-    except ValueError:  # a port that is no number
+    except ValueError:  # an address urllib cannot read: an open bracket, a port
         return ""
     host = f"[{host}]" if ":" in host else host
     return (
