@@ -95,6 +95,10 @@ def test_an_unreachable_site_says_so():
         ("universalbicycle.team", "https://host"),
         ("ftp://universalbicycle.team", "https://host"),
         ("http://universalbicycle.team", "Use https://universalbicycle.team"),
+        # (review) a backslash or a user part: requests would go to evil.example
+        ("https://evil.example\\@universalbicycle.team", "https://host"),
+        ("https://evil.example@universalbicycle.team", "https://host"),
+        ("http://[::1:8000", "https://host"),  # unreadable: refused, no traceback
     ],
 )
 def test_an_address_the_token_should_not_go_to_is_refused_before_any_request(
