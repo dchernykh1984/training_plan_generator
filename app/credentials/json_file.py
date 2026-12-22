@@ -12,6 +12,7 @@ from app.credentials.base import (
     CredentialRequest,
     Credentials,
     CredentialsNotFoundError,
+    best_first,
 )
 
 logger = logging.getLogger(__name__)
@@ -25,13 +26,18 @@ class JsonFileProvider(CredentialProvider):
         with self._path.open() as f:
             entries: list[dict] = json.load(f)
 
-        matches = [
-            e
-            for e in entries
-            if e.get("service") == request.service
-            and request.url in e.get("url", "")
-            and (request.login is None or e.get("login") == request.login)
-        ]
+        # An address is matched in any case, as a host is.
+        matches = best_first(
+            [
+                e
+                for e in entries
+                if e.get("service") == request.service
+                and request.url.lower() in e.get("url", "").lower()
+                and (request.login is None or e.get("login") == request.login)
+            ],
+            lambda e: e.get("url", ""),
+            request.url,
+        )
 
         if not matches:
             raise CredentialsNotFoundError(

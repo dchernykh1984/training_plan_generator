@@ -108,3 +108,17 @@ def test_login_filter_matches_correctly():
         )
     assert creds.login == "b@test.com"
     assert creds.password == "pb"
+
+
+def test_a_site_s_account_is_its_own_host_s_in_any_case():
+    sites = [
+        _mock_entry(url="https://universalbicycle.team", password="prod"),
+        _mock_entry(url="https://Bicycle.team", password="other"),
+    ]
+    with patch(
+        "app.credentials.keepass.PyKeePass", return_value=_mock_kp(sites), create=True
+    ):
+        found = KeePassProvider("/fake/path.kdbx", "master").get(
+            _req("cycling-site", "bicycle.team")
+        )
+    assert found.password == "other"

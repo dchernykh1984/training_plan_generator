@@ -17,7 +17,7 @@ from urllib.parse import urlparse
 import requests
 
 from app.connectors.base import WorkoutConnector
-from app.credentials.base import Credentials
+from app.credentials.base import Credentials, host_of
 
 _API = "/api/v1/training"
 _TIMEOUT_SECONDS = 30
@@ -49,12 +49,7 @@ def site_host(site: str) -> str:
     the host finds the site's account whether it was saved with its scheme, a
     slash or a language's path or without them.
     """
-    return urlparse(site_origin(site)).netloc
-
-
-def _host_of(stored: str) -> str:
-    """The host of a stored account's address, written with its scheme or not."""
-    return urlparse(stored if "://" in stored else f"https://{stored}").netloc.lower()
+    return host_of(site_origin(site))
 
 
 def _json_detail(response: requests.Response) -> str | None:
@@ -106,10 +101,9 @@ class CyclingSiteConnector(WorkoutConnector):
 
     def login(self, creds: Credentials) -> None:
         origin = site_origin(self.site)
-        host = urlparse(origin).netloc
         # The token goes only to the site its account was kept for: a host that
         # merely appears in the stored address is another site.
-        if not creds.url or _host_of(creds.url) != host:
+        if not creds.url or host_of(creds.url) != host_of(origin):
             raise RuntimeError(
                 f"The account {creds.login!r} is kept for"
                 f" {creds.url or 'no address'}, not {origin}"

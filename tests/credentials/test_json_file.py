@@ -90,3 +90,17 @@ def test_factory_build_from_args_missing_path_raises():
     args = parser.parse_args([])
     with pytest.raises(ValueError, match="--creds-json"):
         factory.build_from_args(args)
+
+
+def test_a_site_s_account_is_its_own_host_s_in_any_case(tmp_path):
+    # A host that merely appears in another address is another site's; a host is
+    # matched in any case.
+    sites = [
+        _entry("cycling-site", "https://universalbicycle.team", "me", "prod"),
+        _entry("cycling-site", "https://Bicycle.team/ru/", "me", "other"),
+    ]
+    provider = JsonFileProvider(_write_creds(tmp_path, sites))
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        found = provider.get(_req("cycling-site", "bicycle.team"))
+    assert (found.password, found.url) == ("other", "https://Bicycle.team/ru/")
