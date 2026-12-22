@@ -5,16 +5,17 @@ The tool matches entries by **Title** and **URL**, so these two fields are criti
 
 ## Required fields
 
-| KeePass field | Value for Garmin Connect | Value for intervals.icu |
-|---|---|---|
-| Title | `garmin` | `intervals` |
-| URL | `https://connect.garmin.com` (any value containing this substring) | `https://intervals.icu` |
-| Username | your Garmin Connect e-mail | any label, e.g. your e-mail |
-| Password | your Garmin Connect password | your API key (intervals.icu Settings -> Developer Settings) |
+| KeePass field | Value for Garmin Connect | Value for intervals.icu | Value for a cycling-site site |
+|---|---|---|---|
+| Title | `garmin` | `intervals` | `cycling-site` |
+| URL | `https://connect.garmin.com` (any value containing this substring) | `https://intervals.icu` | the site's address, e.g. `https://universalbicycle.team` |
+| Username | your Garmin Connect e-mail | any label, e.g. your e-mail | any label, e.g. your e-mail |
+| Password | your Garmin Connect password | your API key (intervals.icu Settings -> Developer Settings) | your personal API token (the site's profile -> API access) |
 
 The **Title** must match the connector name passed to `--connector`.
 The **URL** is matched as a substring, so `https://connect.garmin.com` and
-`connect.garmin.com` both work.
+`connect.garmin.com` both work. For a cycling-site site the URL is also where the
+token goes: its host must be the host of `--site-url`.
 
 ## Usage
 
