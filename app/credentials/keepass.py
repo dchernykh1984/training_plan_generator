@@ -42,7 +42,9 @@ class KeePassProvider(CredentialProvider):
                 f"url={request.url!r}"
             )
         entry = matches[0]
-        return Credentials(login=entry.username, password=entry.password)
+        return Credentials(
+            login=entry.username, password=entry.password, url=entry.url or ""
+        )
 
 
 class KeePassProviderFactory(CredentialProviderFactory):

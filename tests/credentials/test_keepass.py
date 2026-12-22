@@ -38,6 +38,7 @@ def test_found_credentials():
         creds = KeePassProvider("/fake/path.kdbx", "master").get(_req())
     assert creds.login == "user@test.com"
     assert creds.password == "s3cr3t"
+    assert creds.url == "https://garmin.com"  # where the account was kept for
 
 
 def test_not_found_raises():

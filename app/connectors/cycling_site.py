@@ -21,6 +21,25 @@ from app.credentials.base import Credentials
 
 _API = "/api/v1/training"
 _TIMEOUT_SECONDS = 30
+# A token crosses no network to this computer: plain http only there.
+_LOCAL = frozenset({"localhost", "127.0.0.1", "::1"})
+
+
+def site_origin(site: str) -> str:
+    """The site's own address, scheme and host: the API sits there, outside a reader
+    page's language path (``https://host/ru/`` is ``https://host``)."""
+    address = urlparse(site)
+    host = (address.hostname or "").lower()
+    if address.scheme not in ("http", "https") or not host:
+        raise RuntimeError(
+            f"The site's address is needed as https://host, not {site!r}"
+        )
+    if address.scheme == "http" and host not in _LOCAL:
+        raise RuntimeError(
+            f"Use https://{host}: over http the token would cross the network"
+            " unencrypted"
+        )
+    return f"{address.scheme}://{address.netloc.lower()}"
 
 
 def site_host(site: str) -> str:
@@ -30,20 +49,25 @@ def site_host(site: str) -> str:
     the host finds the site's account whether it was saved with its scheme, a
     slash or a language's path or without them.
     """
-    address = urlparse(site)
-    if address.scheme not in ("http", "https") or not address.netloc:
-        raise RuntimeError(
-            f"The site's address is needed as https://host, not {site!r}"
-        )
-    return address.netloc
+    return urlparse(site_origin(site)).netloc
+
+
+def _host_of(stored: str) -> str:
+    """The host of a stored account's address, written with its scheme or not."""
+    return urlparse(stored if "://" in stored else f"https://{stored}").netloc.lower()
+
+
+def _json_detail(response: requests.Response) -> str | None:
+    """The API's own words for an error, None for an answer that is not its JSON."""
+    try:
+        said = response.json()
+    except ValueError:
+        return None
+    return str(said["detail"]) if isinstance(said, dict) and "detail" in said else None
 
 
 def _detail(response: requests.Response) -> str:
-    try:
-        said = response.json().get("detail")
-    except ValueError, AttributeError:
-        said = None
-    return str(said) if said else response.text[:200]
+    return _json_detail(response) or " ".join(response.text.split())[:200]
 
 
 class CyclingSiteConnector(WorkoutConnector):
@@ -57,6 +81,7 @@ class CyclingSiteConnector(WorkoutConnector):
     def __init__(self) -> None:
         self.site = ""
         self.member: int | None = None
+        self._origin = ""
         self._session: requests.Session | None = None
 
     @property
@@ -64,36 +89,63 @@ class CyclingSiteConnector(WorkoutConnector):
         return "cycling-site"
 
     def _url(self, path: str) -> str:
-        return f"{self.site.rstrip('/')}{_API}/{path}"
+        return f"{self._origin}{_API}/{path}"
 
     def _params(self) -> dict[str, Any]:
         return {"member": self.member} if self.member is not None else {}
 
+    def _answer(self, response: requests.Response) -> requests.Response:
+        """A redirect is not followed: a POST would come back a GET, and the token
+        would go where the site sent it."""
+        if response.is_redirect:
+            moved = response.headers.get("Location", "")
+            raise RuntimeError(f"{self._origin} moved to {moved}: use that address")
+        return response
+
     def login(self, creds: Credentials) -> None:
-        site_host(self.site)
+        origin = site_origin(self.site)
+        host = urlparse(origin).netloc
+        # The token goes only to the site its account was kept for: a host that
+        # merely appears in the stored address is another site.
+        if not creds.url or _host_of(creds.url) != host:
+            raise RuntimeError(
+                f"The account {creds.login!r} is kept for"
+                f" {creds.url or 'no address'}, not {origin}"
+            )
+        token = creds.password.strip()
+        self._origin = origin
         session = requests.Session()
-        # A token has no whitespace: a pasted trailing space would only cause a 401.
-        session.headers["Authorization"] = f"Bearer {creds.password.strip()}"
+        session.headers["Authorization"] = f"Bearer {token}"
         session.headers["User-Agent"] = "training-plan-generator"
         try:
             # Reading the FTP checks the token -- and a coach's right to the
             # member's Training -- and changes nothing.
-            response = session.get(
-                self._url("ftp"), params=self._params(), timeout=_TIMEOUT_SECONDS
+            response = self._answer(
+                session.get(
+                    self._url("ftp"),
+                    params=self._params(),
+                    timeout=_TIMEOUT_SECONDS,
+                    allow_redirects=False,
+                )
             )
         except requests.RequestException as e:
-            raise RuntimeError(f"{self.site} could not be reached: {e}") from e
+            raise RuntimeError(f"{origin} could not be reached: {e}") from e
         if response.status_code == 401:
+            raise RuntimeError(f"{origin} does not take the token of {creds.login!r}")
+        if response.status_code == 404:
+            # The API's own 404 hides a member one does not mentor; any other is
+            # an address with no Training API.
+            if _json_detail(response) is not None and self.member is not None:
+                raise RuntimeError(
+                    f"{creds.login!r} does not mentor member {self.member} on {origin}"
+                )
             raise RuntimeError(
-                f"{self.site} does not take the token of {creds.login!r}"
-            )
-        if response.status_code == 404 and self.member is not None:
-            raise RuntimeError(
-                f"{creds.login!r} does not mentor member {self.member} on {self.site}"
+                f"{origin} has no Training API: check the address, or the site is"
+                " older than its Training"
             )
         if not response.ok:
             raise RuntimeError(
-                f"{self.site} login failed: HTTP {response.status_code} "
+                f"{origin} login failed: HTTP {response.status_code} "
                 f"{_detail(response)}"
             )
         self._session = session
@@ -104,15 +156,18 @@ class CyclingSiteConnector(WorkoutConnector):
         body = {**payload}
         if day is not None:
             body["date"] = day.isoformat()
-        response = self._session.post(
-            self._url("workouts/import"),
-            params=self._params(),
-            json=body,
-            timeout=_TIMEOUT_SECONDS,
+        response = self._answer(
+            self._session.post(
+                self._url("workouts/import"),
+                params=self._params(),
+                json=body,
+                timeout=_TIMEOUT_SECONDS,
+                allow_redirects=False,
+            )
         )
         if not response.ok:
             raise RuntimeError(
-                f"{self.site} refused {payload.get('name')!r}: "
+                f"{self._origin} refused {payload.get('name')!r}: "
                 f"HTTP {response.status_code} {_detail(response)}"
             )
         return str(response.json()[0]["id"])
