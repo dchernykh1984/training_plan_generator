@@ -528,8 +528,12 @@ class CredentialDialog(QDialog):
                 "match the entry's Title, the upload fails with "
                 "'No KeePass entry found'."
             )
-            self._url_label.setText("URL (informational):")
-            self._url.setToolTip("Not used to look up the KeePass entry.")
+            self._url_label.setText("URL (informational; cycling-site: its address):")
+            self._url.setToolTip(
+                "Not used to look up the KeePass entry - but for cycling-site it is"
+                " the site's address: the token goes there, and the entry is found"
+                " by its host."
+            )
         else:
             self._service_label.setText("Account name:")
             self._service.setPlaceholderText("")
