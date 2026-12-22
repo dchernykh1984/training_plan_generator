@@ -3,9 +3,9 @@
 A site of the cycling-site project takes the plan files this tool reads, one
 workout or a list, into a member's Training
 (``POST /api/v1/training/workouts/import``). The payload is the workout as that
-file holds it, so the site keeps all of it: its steps' types and names, time,
-distance and open steps, power, heart-rate and cadence ranges, repeats, its day
-and its description. The site rides cycling workouts alone.
+file holds it, so the site keeps it whole within its own limits: its steps' types
+and names, time, distance and open steps, power, heart-rate and cadence ranges,
+repeats, its day and its description. The site rides cycling workouts alone.
 """
 
 from __future__ import annotations

@@ -470,15 +470,25 @@ Valid value ranges:
   looks the entry up by service (JSON) or Title (KeePass) `cycling-site` and a URL
   containing the site's host, e.g. `https://universalbicycle.team`; in the GUI the
   credential's URL is the site's address, and a KeePass entry is found by its host.
-- The site takes the plan as this tool reads it, so nothing is lost: step types and
-  names, time, distance and open steps, power, heart-rate and cadence ranges,
-  repeats, the description and the day. Only `cycling` plans are taken.
+  The token goes only to the site its account was kept for: the stored URL's host
+  must be the site's own.
+- The site's address is `https://` and its host; an address copied from one of its
+  pages (`https://universalbicycle.team/ru/`) works too. Plain `http://` is only for
+  a site on this computer, where the token crosses no network.
+- The site takes the plan as this tool reads it -- step types and names, time,
+  distance and open steps, power, heart-rate and cadence ranges, repeats, the
+  description and the day -- within its own limits: power 1-3000 W, cadence 20-200
+  rpm, heart rate 20-250 bpm, distance steps of 10 m to 200 km, a block repeated
+  2-100 times, 6 hours a workout, step names of up to 80 characters and workout
+  names of up to 120. A workout past them is refused with the reason. Only
+  `cycling` plans are taken; `ftp_watts`, `estimated_tss` and `indoor` stay here.
 - A plan with a `date` lands on that day of your Training; sending a workout of the
-  same name for the same day again replaces it. A plan without a `date` is added to
-  the undated ones.
+  same name for the same day again replaces it, and two such workouts in one file
+  fail the second. A plan without a `date` is added to the undated ones.
 - A coach puts workouts into the Training of a member they mentor with their own
-  token and the member's id (`--member ID`, or **Member id** on the GUI's target); the
-  site refuses a member the coach does not mentor.
+  token and the member's id (`--member ID`, or **Member id** on the GUI's target):
+  the number after `?member=` in the address of the member's Training page. The site
+  refuses a member the coach does not mentor.
 - The site's virtual ride rides the workouts, and from Training the member sends them
   on to intervals.icu.
 
