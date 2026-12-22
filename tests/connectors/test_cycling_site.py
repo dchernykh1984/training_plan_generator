@@ -168,17 +168,27 @@ def test_a_refused_workout_says_the_site_s_reason():
         connector.upload({"name": "W", "steps": []})
 
 
-def test_a_second_workout_of_a_name_and_day_in_one_run_says_it_replaced_the_first():
-    # The site keeps one workout of a name a day: the second came back with the
-    # first one's id, and the first was gone.
+def test_a_second_workout_of_a_name_and_day_in_one_run_is_not_sent():
+    # The site keeps one workout of a name a day: sent, the second would replace the
+    # first there, and the run would report the first as uploaded.
     day = datetime.date(2026, 12, 24)
+    connector, session = _logged_in(_response({}), posts=[_response([{"id": 42}], 201)])
+    assert connector.upload({"name": "Endurance"}, day) == "42"
+    with pytest.raises(RuntimeError, match="sent for that day already"):
+        connector.upload({"name": " Endurance "}, day)
+    assert session.post.call_count == 1
+
+
+def test_an_id_given_back_twice_says_the_first_was_replaced():
+    # Whatever named them alike on the site, the second came back with the first
+    # one's id, and the first was gone.
     connector, _ = _logged_in(
         _response({}),
         posts=[_response([{"id": 42}], 201), _response([{"id": 42}], 201)],
     )
-    assert connector.upload({"name": "W"}, day) == "42"
+    assert connector.upload({"name": "W"}) == "42"
     with pytest.raises(RuntimeError, match="replaced the workout of that name"):
-        connector.upload({"name": "W"}, day)
+        connector.upload({"name": "W2"})
 
 
 def test_a_token_that_is_empty_or_not_ascii_is_refused_without_saying_it():
