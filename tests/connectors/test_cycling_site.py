@@ -131,7 +131,7 @@ def test_an_account_kept_without_its_scheme_or_with_a_page_s_path_is_the_site_s(
 
 def test_a_token_with_a_line_break_inside_is_refused_without_saying_it():
     with patch("app.connectors.cycling_site.requests.Session") as session:
-        with pytest.raises(RuntimeError, match="line break") as refused:
+        with pytest.raises(RuntimeError, match="a line break") as refused:
             _connector().login(_creds(token="SECRET-1\nSECOND"))
     assert "SECRET" not in str(refused.value)
     session.assert_not_called()
@@ -179,6 +179,15 @@ def test_a_second_workout_of_a_name_and_day_in_one_run_says_it_replaced_the_firs
     assert connector.upload({"name": "W"}, day) == "42"
     with pytest.raises(RuntimeError, match="replaced the workout of that name"):
         connector.upload({"name": "W"}, day)
+
+
+def test_a_token_that_is_empty_or_not_ascii_is_refused_without_saying_it():
+    for token, said in (("", "is empty"), ("\ufeffSECRET", "outside ASCII")):
+        with patch("app.connectors.cycling_site.requests.Session") as session:
+            with pytest.raises(RuntimeError, match=said) as refused:
+                _connector().login(_creds(token=token))
+        assert "SECRET" not in str(refused.value)
+        session.assert_not_called()
 
 
 def test_upload_needs_a_login_first():
