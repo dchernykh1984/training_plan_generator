@@ -45,7 +45,9 @@ class JsonFileProvider(CredentialProvider):
                 stacklevel=2,
             )
         entry = matches[0]
-        return Credentials(login=entry["login"], password=entry["password"])
+        return Credentials(
+            login=entry["login"], password=entry["password"], url=entry.get("url", "")
+        )
 
 
 class JsonFileProviderFactory(CredentialProviderFactory):

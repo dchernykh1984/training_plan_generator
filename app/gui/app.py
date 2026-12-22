@@ -317,7 +317,9 @@ class UploadWorker(QThread):
                     login=entry.login or None,
                 )
                 return provider.get(request)
-            return Credentials(login=entry.login, password=entry.password)
+            return Credentials(
+                login=entry.login, password=entry.password, url=entry.url
+            )
         except Exception as exc:
             self.log_line.emit(f"[ERROR] Credentials: {exc}")
             log.error(f"credentials error: {exc}")

@@ -4,7 +4,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 import requests
 
-from app.connectors.cycling_site import CyclingSiteConnector, site_host
+from app.connectors.cycling_site import CyclingSiteConnector, site_host, site_origin
 from app.credentials.base import Credentials
 
 _SITE = "https://universalbicycle.team"
@@ -12,8 +12,10 @@ _API = f"{_SITE}/api/v1/training"
 _TOKEN = "0f8e2c7a-token"
 
 
-def _response(json_body=None, status=200, text=""):
+def _response(json_body=None, status=200, text="", location=""):
     response = MagicMock(ok=status < 400, status_code=status, text=text)
+    response.is_redirect = 300 <= status < 400
+    response.headers = {"Location": location} if location else {}
     response.json.return_value = json_body
     return response
 
@@ -24,40 +26,57 @@ def _connector(member=None, site=_SITE):
     return connector
 
 
-def _logged_in(*answers, member=None, token=_TOKEN, posts=()):
+def _creds(token=_TOKEN, url=_SITE):
+    return Credentials(login="rider", password=token, url=url)
+
+
+def _logged_in(*answers, member=None, site=_SITE, creds=None, posts=()):
     """Log in against a fake Session: ``answers`` its GETs, ``posts`` its POSTs."""
     session = MagicMock()
     session.headers = {}
     session.get.side_effect = list(answers)
     session.post.side_effect = list(posts)
-    connector = _connector(member)
+    connector = _connector(member, site)
     with patch("app.connectors.cycling_site.requests.Session", return_value=session):
-        connector.login(Credentials(login="rider", password=token))
+        connector.login(creds or _creds())
     return connector, session
 
 
 def test_login_sends_the_personal_token_and_reads_the_ftp_to_check_it():
-    _, session = _logged_in(_response({"accepted": None}), token=f" {_TOKEN}\n")
+    _, session = _logged_in(_response({"accepted": None}), creds=_creds(f" {_TOKEN}\n"))
     assert session.headers["Authorization"] == f"Bearer {_TOKEN}"
     assert session.headers["User-Agent"] == "training-plan-generator"
-    session.get.assert_called_once_with(f"{_API}/ftp", params={}, timeout=30)
+    session.get.assert_called_once_with(
+        f"{_API}/ftp", params={}, timeout=30, allow_redirects=False
+    )
 
 
 def test_a_coach_logs_in_for_the_member_they_mentor():
     _, session = _logged_in(_response({}), member=7)
-    session.get.assert_called_once_with(f"{_API}/ftp", params={"member": 7}, timeout=30)
+    session.get.assert_called_once_with(
+        f"{_API}/ftp", params={"member": 7}, timeout=30, allow_redirects=False
+    )
+
+
+def test_an_address_copied_from_a_page_goes_to_the_site_s_own_api():
+    # A reader page's address carries its language; the API sits outside it.
+    _, session = _logged_in(_response({}), site=f"{_SITE}/ru/")
+    assert session.get.call_args.args[0] == f"{_API}/ftp"
 
 
 @pytest.mark.parametrize(
     ("answer", "member", "said"),
     [
         (_response(status=401), None, "does not take the token of 'rider'"),
-        (_response(status=404), 7, "'rider' does not mentor member 7"),
         (
-            _response({"detail": "Down for a deploy"}, 503),
-            None,
-            "HTTP 503 Down for a deploy",
+            _response({"detail": "Not Found"}, 404),
+            7,
+            "'rider' does not mentor member 7",
         ),
+        (_response(None, 404, "<!DOCTYPE html>"), 7, "has no Training API"),
+        (_response(None, 404, "<!DOCTYPE html>"), None, "has no Training API"),
+        (_response({"detail": "Down for a deploy"}, 503), None, "HTTP 503 Down"),
+        (_response(status=301, location=f"{_SITE}/x"), None, "moved to"),
     ],
 )
 def test_a_refused_login_says_why(answer, member, said):
@@ -70,18 +89,45 @@ def test_an_unreachable_site_says_so():
         _logged_in(requests.ConnectionError("no route"))
 
 
-def test_an_address_without_its_scheme_is_refused_before_any_request():
+@pytest.mark.parametrize(
+    ("site", "said"),
+    [
+        ("universalbicycle.team", "https://host"),
+        ("ftp://universalbicycle.team", "https://host"),
+        ("http://universalbicycle.team", "Use https://universalbicycle.team"),
+    ],
+)
+def test_an_address_the_token_should_not_go_to_is_refused_before_any_request(
+    site, said
+):
     with patch("app.connectors.cycling_site.requests.Session") as session:
-        with pytest.raises(RuntimeError, match="https://host"):
-            _connector(site="universalbicycle.team").login(Credentials("rider", _TOKEN))
+        with pytest.raises(RuntimeError, match=said):
+            _connector(site=site).login(_creds(url=site))
     session.assert_not_called()
 
 
-def test_the_site_s_host_finds_its_account_however_its_address_was_written():
-    assert site_host("https://universalbicycle.team/ru/") == "universalbicycle.team"
-    assert site_host("http://127.0.0.1:8000") == "127.0.0.1:8000"
-    with pytest.raises(RuntimeError):
-        site_host("ftp://universalbicycle.team")
+@pytest.mark.parametrize(
+    "stored",
+    ["https://universalbicycle.team.example", "https://bicycle.team", "", "team"],
+)
+def test_the_token_goes_only_to_the_site_its_account_was_kept_for(stored):
+    # The credential is found by the host inside its address; a typed site that only
+    # appears there is another site, and gets nothing.
+    with patch("app.connectors.cycling_site.requests.Session") as session:
+        with pytest.raises(RuntimeError, match="is kept for"):
+            _connector(site="https://bicycle.team.example").login(_creds(url=stored))
+    session.assert_not_called()
+
+
+def test_an_account_kept_without_its_scheme_or_with_a_page_s_path_is_the_site_s():
+    for stored in ("universalbicycle.team", f"{_SITE}/ru/", "UniversalBicycle.team"):
+        _logged_in(_response({}), creds=_creds(url=stored))
+
+
+def test_the_site_s_address_and_host():
+    assert site_origin(f"{_SITE}/ru/") == _SITE
+    assert site_origin("http://127.0.0.1:8000/en/") == "http://127.0.0.1:8000"
+    assert site_host("https://UniversalBicycle.team/ru/") == "universalbicycle.team"
 
 
 def test_upload_takes_the_workout_into_the_member_s_training_on_its_day():
@@ -97,6 +143,7 @@ def test_upload_takes_the_workout_into_the_member_s_training_on_its_day():
         params={"member": 7},
         json={"name": "W", "steps": [], "date": "2026-12-24"},
         timeout=30,
+        allow_redirects=False,
     )
 
 
