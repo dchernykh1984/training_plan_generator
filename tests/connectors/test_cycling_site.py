@@ -224,6 +224,10 @@ def test_a_local_site_s_token_is_not_handed_to_a_proxy():
     assert session.trust_env is False
     _, remote = _logged_in(_response({}))
     assert remote.trust_env is True
+    # (review) a local https site keeps the environment: its CA bundle among it
+    tls = "https://localhost:8443"
+    _, local_tls = _logged_in(_response({}), site=tls, creds=_creds(url=tls))
+    assert local_tls.trust_env is True
 
 
 def test_a_host_urllib3_refuses_says_the_site_could_not_be_reached():
