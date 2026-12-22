@@ -205,6 +205,28 @@ def test_target_defaults(store: ConfigStore) -> None:
     assert target.connector == "garmin"
     assert target.credential_login == ""
     assert target.folder == ""
+    assert target.member is None
+
+
+def test_a_site_target_keeps_the_member_a_coach_plans_for(store: ConfigStore) -> None:
+    target = UploadTarget("cycling-site", "cycling-site", "coach", member=7)
+    store.save_targets([target, UploadTarget("cycling-site", "cycling-site", "me")])
+    assert store.load_targets() == [
+        target,
+        UploadTarget("cycling-site", "cycling-site", "me"),
+    ]
+
+
+@pytest.mark.parametrize("member", ['"7"', "true", "7.5"])
+def test_a_member_read_wrong_is_refused_not_dropped(
+    store: ConfigStore, member: str
+) -> None:
+    # Dropped, it would send a member's workouts into the coach's own Training.
+    store.targets_path.write_text(
+        f'[{{"connector": "cycling-site", "member": {member}}}]'
+    )
+    with pytest.raises(ValueError, match="member's id"):
+        store.load_targets()
 
 
 def test_folder_target_roundtrip(store: ConfigStore) -> None:

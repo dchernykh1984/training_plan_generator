@@ -53,6 +53,8 @@ class UploadTarget:
     credential_service: str = ""
     credential_login: str = ""
     folder: str = ""
+    # cycling-site: a mentored member's id, for their Training; None for one's own.
+    member: int | None = None
 
 
 @dataclass
@@ -135,6 +137,7 @@ class ConfigStore:
                     "credential_service": t.credential_service,
                     "credential_login": t.credential_login,
                     "folder": t.folder,
+                    "member": t.member,
                 }
                 for t in targets
             ],
@@ -191,11 +194,16 @@ def _serialize_credential(e: CredentialEntry) -> dict:
 
 
 def _parse_target(raw: dict) -> UploadTarget:
+    member = raw.get("member")
+    # A member read wrong would send their workouts to one's own Training.
+    if member is not None and (isinstance(member, bool) or not isinstance(member, int)):
+        raise ValueError(f"a target's member must be a member's id, not {member!r}")
     return UploadTarget(
         connector=raw.get("connector", "garmin"),
         credential_service=raw.get("credential_service", ""),
         credential_login=raw.get("credential_login", ""),
         folder=raw.get("folder", ""),
+        member=member,
     )
 
 

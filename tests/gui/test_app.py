@@ -754,6 +754,22 @@ def test_target_dialog_takes_a_folder_for_zwift(qtbot) -> None:
     assert dlg.result_target() == UploadTarget("zwift", folder="/home/me/zwift")
 
 
+def test_target_dialog_asks_the_site_for_a_member_a_coach_plans_for(qtbot) -> None:
+    site = CredentialEntry("cycling-site", "https://universalbicycle.team", "coach")
+    dlg = TargetDialog([site])
+    qtbot.addWidget(dlg)
+    assert not dlg._form.isRowVisible(dlg._member)  # garmin first: no member there
+    dlg._connector.setCurrentText("cycling-site")
+    assert dlg._form.isRowVisible(dlg._member)
+    assert dlg.result_target().member is None  # empty: the coach's own Training
+    dlg._member.setText("7")
+    assert dlg.result_target() == UploadTarget(
+        "cycling-site", "cycling-site", "coach", member=7
+    )
+    dlg._connector.setCurrentText("intervals")
+    assert dlg.result_target().member is None  # only the site takes one
+
+
 def test_target_dialog_needs_a_folder_for_erg_files(qtbot) -> None:
     dlg = TargetDialog([])
     qtbot.addWidget(dlg)
@@ -812,6 +828,20 @@ def test_upload_tab_second_column_names_both_kinds_of_target(
     header = tab._table.horizontalHeaderItem(1)
     assert header is not None
     assert header.text() == "Credential / Folder"
+
+
+def test_upload_tab_names_the_member_a_site_target_plans_for(
+    qtbot, store: ConfigStore
+) -> None:
+    site = CredentialEntry("cycling-site", "https://universalbicycle.team", "coach")
+    store.save_credentials([site])
+    store.save_targets(
+        [UploadTarget("cycling-site", "cycling-site", "coach", member=7)]
+    )
+    tab = _upload_tab(qtbot, store)
+    item = tab._table.item(0, 1)
+    assert item is not None and item.text() == "cycling-site (coach), member 7"
+    assert tab._resolve_targets()[0][0].member == 7
 
 
 def test_upload_tab_loads_persisted_targets(qtbot, store: ConfigStore) -> None:
@@ -1288,6 +1318,59 @@ def test_upload_worker_keepass_request_uses_connector_name_as_url(
     assert seen[0].url == "garmin"
     assert seen[0].service == "garmin"
     assert seen[0].login == "kp@x"
+
+
+def test_upload_worker_sends_to_the_credential_s_site_and_member(
+    qtbot, tmp_path: Path, monkeypatch
+) -> None:
+    """A site's KeePass entry is found by the site's host, wherever its URL goes."""
+    from app.connectors.cycling_site import CyclingSiteConnector
+    from app.credentials.base import CredentialRequest, Credentials
+
+    seen: list[CredentialRequest] = []
+
+    class _Provider:
+        def get(self, request):
+            seen.append(request)
+            return Credentials(login="coach", password="personal-token")
+
+    monkeypatch.setattr("app.gui.app._keepass_provider", lambda *a: _Provider())
+    site = CredentialEntry(
+        service="My site",
+        url="https://universalbicycle.team",
+        login="coach",
+        source="keepass",
+        keepass_path="/db.kdbx",
+    )
+    connector = MagicMock(spec=CyclingSiteConnector)
+    connector.upload.return_value = "42"
+    plan = _plan_file(tmp_path, _VALID_PLAN)
+    target = ResolvedTarget("cycling-site", site, member=7)
+    with patch("app.connectors.registry.get_connector", return_value=connector):
+        _, results = _run_worker(qtbot, _worker(plan, tmp_path, targets=[target]))
+
+    assert results == [0]
+    assert seen[0].url == "universalbicycle.team"
+    assert (connector.site, connector.member) == ("https://universalbicycle.team", 7)
+
+
+def test_upload_worker_reports_a_site_credential_without_an_address(
+    qtbot, tmp_path: Path
+) -> None:
+    from app.connectors.cycling_site import CyclingSiteConnector
+
+    site = CredentialEntry("My site", "universalbicycle.team", "coach", "token")
+    connector = MagicMock(spec=CyclingSiteConnector)
+    plan = _plan_file(tmp_path, _VALID_PLAN)
+    with patch("app.connectors.registry.get_connector", return_value=connector):
+        lines, results = _run_worker(
+            qtbot,
+            _worker(plan, tmp_path, targets=[ResolvedTarget("cycling-site", site)]),
+        )
+
+    assert results == [1]
+    assert any("https://host" in line for line in lines)
+    connector.login.assert_not_called()
 
 
 def test_upload_worker_clears_keepass_passwords_after_run(
