@@ -109,10 +109,13 @@ class CyclingSiteConnector(WorkoutConnector):
                 f" {creds.url or 'no address'}, not {origin}"
             )
         token = creds.password.strip()
-        if not token or any(ch.isspace() for ch in token):
+        # A token is printable ASCII: anything else -- a space, a line break, a
+        # letter of another script -- is not one, and no header carries it.
+        if not token or not all("!" <= ch <= "~" for ch in token):
             raise RuntimeError(
-                f"The token of {creds.login!r} has a space or a line break in it:"
-                " keep the token alone as the password"
+                f"The token of {creds.login!r} is empty or has what no token has (a"
+                " space, a line break, a letter outside ASCII): keep the token alone"
+                " as the password"
             )
         self._origin = origin
         session = requests.Session()
