@@ -595,6 +595,37 @@ def test_credentials_tab_add_credential(qtbot, store: ConfigStore, monkeypatch) 
     assert store.load_credentials()[0].login == "me@x"
 
 
+def test_credentials_tab_refuses_a_second_account_of_one_name_and_login(
+    qtbot, store: ConfigStore, monkeypatch
+) -> None:
+    # A target finds its account by name and login: of two alike it took the first,
+    # whatever site the second was for.
+    store.save_credentials([_GARMIN_CRED])
+    tab = CredentialsTab(store)
+    qtbot.addWidget(tab)
+    warned: list[str] = []
+    monkeypatch.setattr(
+        "app.gui.app.QMessageBox.warning", lambda *a, **k: warned.append(a[2])
+    )
+
+    class _AcceptDialog:
+        def __init__(self, *a, **k):
+            pass
+
+        def exec(self):
+            return QDialog.DialogCode.Accepted
+
+        def result_entry(self):
+            return CredentialEntry(_GARMIN_CRED.service, "https://other", "me@x")
+
+    monkeypatch.setattr("app.gui.app.CredentialDialog", _AcceptDialog)
+    tab._add()
+    assert len(store.load_credentials()) == 1 and "exists already" in warned[0]
+    tab._table.setCurrentCell(0, 0)
+    tab._edit()  # the account itself, changed: not another one
+    assert store.load_credentials()[0].url == "https://other"
+
+
 def test_credentials_tab_hides_manual_password_in_table(
     qtbot, store: ConfigStore
 ) -> None:

@@ -653,10 +653,29 @@ class CredentialsTab(QWidget):
             detail = entry.keepass_path if entry.source == "keepass" else "*" * 8
             self._table.setItem(row, 4, QTableWidgetItem(detail))
 
+    def _taken(self, entry: CredentialEntry, row: int | None = None) -> bool:
+        """Whether another account has this one's name and login: a target finds
+        its account by them, and would always take the first of two alike."""
+        clash = any(
+            i != row and e.service == entry.service and e.login == entry.login
+            for i, e in enumerate(self._entries)
+        )
+        if clash:
+            QMessageBox.warning(
+                self,
+                "Account exists",
+                f"An account named {entry.service!r} with login {entry.login!r}"
+                " exists already: give this one another name.",
+            )
+        return clash
+
     def _add(self) -> None:
         dlg = CredentialDialog(parent=self)
         if dlg.exec() == QDialog.DialogCode.Accepted:
-            self._entries.append(dlg.result_entry())
+            entry = dlg.result_entry()
+            if self._taken(entry):
+                return
+            self._entries.append(entry)
             self._store.save_credentials(self._entries)
             self._refresh_table()
 
@@ -667,7 +686,10 @@ class CredentialsTab(QWidget):
         dlg = CredentialDialog(entry=self._entries[row], parent=self)
         if dlg.exec() != QDialog.DialogCode.Accepted:
             return
-        self._entries[row] = dlg.result_entry()
+        entry = dlg.result_entry()
+        if self._taken(entry, row):
+            return
+        self._entries[row] = entry
         self._store.save_credentials(self._entries)
         self._refresh_table()
 
