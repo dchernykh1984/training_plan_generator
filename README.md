@@ -478,13 +478,16 @@ Valid value ranges:
 - The site takes the plan as this tool reads it -- step types and names, time,
   distance and open steps, power, heart-rate and cadence ranges, repeats, the
   description and the day -- within its own limits: power 1-3000 W, cadence 20-200
-  rpm, heart rate 20-250 bpm, distance steps of 10 m to 200 km, a block repeated
-  2-100 times, 6 hours a workout, step names of up to 80 characters and workout
-  names of up to 120. A workout past them is refused with the reason. Only
+  rpm, heart rate 20-250 bpm, distance steps of 10 m to 200 km, a block repeated up
+  to 100 times, at most 500 steps and 6 hours a workout once its blocks are laid
+  out, step names of up to 80 characters, workout names of up to 120, descriptions
+  of up to 5000, and 1000 workouts a member. A workout past them is refused with the
+  reason. Only
   `cycling` plans are taken; `ftp_watts`, `estimated_tss` and `indoor` stay here.
 - A plan with a `date` lands on that day of your Training; sending a workout of the
-  same name for the same day again replaces it, and two such workouts in one file
-  fail the second. A plan without a `date` is added to the undated ones.
+  same name for the same day again replaces it. Of two such workouts in one file the
+  second is not sent, and the run says so. A plan without a `date` is added to the
+  undated ones.
 - A coach puts workouts into the Training of a member they mentor with their own
   token and the member's id (`--member ID`, or **Member id** on the GUI's target):
   the number after `?member=` in the address of the member's Training page. The site
