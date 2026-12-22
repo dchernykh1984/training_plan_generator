@@ -120,7 +120,12 @@ def test_the_token_goes_only_to_the_site_its_account_was_kept_for(stored):
 
 
 def test_an_account_kept_without_its_scheme_or_with_a_page_s_path_is_the_site_s():
-    for stored in ("universalbicycle.team", f"{_SITE}/ru/", "UniversalBicycle.team"):
+    for stored in (
+        "universalbicycle.team",
+        f"{_SITE}/ru/",
+        "UniversalBicycle.team",
+        "https://universalbicycle.team.:443/ ",  # a trailing dot, its own port, a space
+    ):
         _logged_in(_response({}), creds=_creds(url=stored))
 
 
