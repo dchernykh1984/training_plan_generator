@@ -124,6 +124,14 @@ def test_an_account_kept_without_its_scheme_or_with_a_page_s_path_is_the_site_s(
         _logged_in(_response({}), creds=_creds(url=stored))
 
 
+def test_a_token_with_a_line_break_inside_is_refused_without_saying_it():
+    with patch("app.connectors.cycling_site.requests.Session") as session:
+        with pytest.raises(RuntimeError, match="line break") as refused:
+            _connector().login(_creds(token="SECRET-1\nSECOND"))
+    assert "SECRET" not in str(refused.value)
+    session.assert_not_called()
+
+
 def test_the_site_s_address_and_host():
     assert site_origin(f"{_SITE}/ru/") == _SITE
     assert site_origin("http://127.0.0.1:8000/en/") == "http://127.0.0.1:8000"
