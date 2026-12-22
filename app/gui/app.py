@@ -8,18 +8,18 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from PySide6.QtCore import QRectF, Qt, QThread, Signal
+from PySide6.QtCore import QRectF, QRegularExpression, Qt, QThread, Signal
 from PySide6.QtGui import (
     QAction,
     QBrush,
     QColor,
     QIcon,
-    QIntValidator,
     QLinearGradient,
     QPainter,
     QPainterPath,
     QPen,
     QPixmap,
+    QRegularExpressionValidator,
 )
 from PySide6.QtWidgets import (
     QApplication,
@@ -825,7 +825,12 @@ class TargetDialog(QDialog):
         # cycling-site: a coach plans a mentored member's Training by their id.
         member = target.member if target is not None else None
         self._member = QLineEdit("" if member is None else str(member))
-        self._member.setValidator(QIntValidator(1, 2**31 - 1, self._member))
+        # digits alone: a locale's group separator ("1,234") would not read as an id
+        self._member.setValidator(
+            QRegularExpressionValidator(
+                QRegularExpression(r"[1-9]\d{0,9}"), self._member
+            )
+        )
         self._member.setPlaceholderText("Optional: a member you mentor")
         form.addRow("Member id:", self._member)
 
