@@ -78,8 +78,10 @@ class CyclingSiteConnector(WorkoutConnector):
         self.member: int | None = None
         self._origin = ""
         self._session: requests.Session | None = None
-        # The workouts this run sent, by the id the site gave each.
+        # The workouts this run sent, by the id the site gave each, and their
+        # names and days: the site keeps one workout of a name a day.
         self._sent: dict[str, str] = {}
+        self._days: set[tuple[str, datetime.date]] = set()
 
     @property
     def connector_name(self) -> str:
@@ -160,6 +162,15 @@ class CyclingSiteConnector(WorkoutConnector):
         body = {**payload}
         if day is not None:
             body["date"] = day.isoformat()
+            # A second workout of a name on a day would replace the first there:
+            # it is not sent (the site keeps one workout of a name a day).
+            named = (str(payload.get("name", "")).strip(), day)
+            if named in self._days:
+                raise RuntimeError(
+                    f"{payload.get('name')!r} on {day}: a workout of that name was"
+                    " sent for that day already, and the site keeps one -- not sent"
+                )
+            self._days.add(named)
         response = self._answer(
             self._session.post(
                 self._url("workouts/import"),
