@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from app.cache import WorkoutCache
+from app.connectors.cycling_site import CyclingSiteConnector, site_host
 from app.connectors.folder import FolderConnector
 from app.connectors.registry import CONNECTORS, get_adapter, get_connector
 from app.credentials.base import CredentialRequest
@@ -58,6 +59,19 @@ def _build_parser() -> argparse.ArgumentParser:
             "Folder for a connector that writes files"
             " (zwift: Zwift's own folder by default)"
         ),
+    )
+    up.add_argument(
+        "--site-url",
+        metavar="URL",
+        default=None,
+        help="cycling-site: the site's address, e.g. https://universalbicycle.team",
+    )
+    up.add_argument(
+        "--member",
+        metavar="ID",
+        type=int,
+        default=None,
+        help="cycling-site: the id of a member you mentor, to plan their Training",
     )
     up.add_argument(
         "--login",
@@ -131,6 +145,13 @@ def _open_folder(
     connector: FolderConnector, args: argparse.Namespace, log: RunLogger
 ) -> bool:
     """Check the folder a file-writing connector puts its workouts in."""
+    if args.site_url or args.member is not None:
+        print(
+            f"Error: --site-url and --member are only for cycling-site, "
+            f"not {args.connector}",
+            file=sys.stderr,
+        )
+        return False
     if args.output_dir:
         connector.folder = Path(args.output_dir).expanduser()
     try:
@@ -162,13 +183,32 @@ def _log_in(
             file=sys.stderr,
         )
         return False
+    # A site's account is found by the site's host, a service's by its name.
+    lookup = args.connector
+    if isinstance(connector, CyclingSiteConnector):
+        if not args.site_url:
+            print("Error: --site-url is required for cycling-site", file=sys.stderr)
+            return False
+        try:
+            lookup = site_host(args.site_url)
+        except RuntimeError as e:
+            print(f"Error: {e}", file=sys.stderr)
+            return False
+        connector.site, connector.member = args.site_url, args.member
+    elif args.site_url or args.member is not None:
+        print(
+            f"Error: --site-url and --member are only for cycling-site, "
+            f"not {args.connector}",
+            file=sys.stderr,
+        )
+        return False
 
     print(f"Reading credentials ({args.credentials_provider})...")
     try:
         factory = get_factory(args.credentials_provider)
         provider = factory.build_from_args(args)
         request = CredentialRequest(
-            service=args.connector, url=args.connector, login=args.login
+            service=args.connector, url=lookup, login=args.login
         )
         creds = provider.get(request)
     except Exception as e:
