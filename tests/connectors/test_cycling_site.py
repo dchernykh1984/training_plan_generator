@@ -216,6 +216,16 @@ def test_upload_needs_a_login_first():
         _connector().upload({"name": "W"})
 
 
+def test_a_local_site_s_token_is_not_handed_to_a_proxy():
+    # (review) with HTTP_PROXY set, plain http to localhost went through the
+    # proxy, the token in clear
+    local = "http://127.0.0.1:8000"
+    _, session = _logged_in(_response({}), site=local, creds=_creds(url=local))
+    assert session.trust_env is False
+    _, remote = _logged_in(_response({}))
+    assert remote.trust_env is True
+
+
 def test_a_host_urllib3_refuses_says_the_site_could_not_be_reached():
     # (review) urllib3's own refusal, a ValueError, ended the CLI in a traceback
     with pytest.raises(RuntimeError, match="could not be reached"):

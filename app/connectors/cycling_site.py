@@ -139,6 +139,9 @@ class CyclingSiteConnector(WorkoutConnector):
             )
         self._origin = origin
         session = requests.Session()
+        # A local site's plain http stays on this computer: no proxy the
+        # environment names is asked to carry its token.
+        session.trust_env = urlparse(origin).hostname not in _LOCAL
         session.headers["Authorization"] = f"Bearer {token}"
         session.headers["User-Agent"] = "training-plan-generator"
         try:
