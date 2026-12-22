@@ -25,6 +25,7 @@ from app.gui.app import (
     _find_credential,
     _keepass_paths,
     _keepass_provider,
+    _target_label,
     check_credential,
     configure_app_identity,
     make_app_icon,
@@ -122,6 +123,25 @@ def test_find_credential_returns_none_when_absent() -> None:
 def test_find_credential_distinguishes_logins() -> None:
     other = CredentialEntry(service="garmin", url="", login="other@x", password="pw2")
     assert _find_credential([_GARMIN_CRED, other], "garmin", "other@x") is other
+
+
+def test_two_accounts_alike_resolve_to_none_and_say_so(
+    qtbot, store: ConfigStore
+) -> None:
+    # A file loaded with two alike: the first could be another site's, its token
+    # would go there.
+    prod = CredentialEntry("cycling-site", "https://universalbicycle.team", "me@x")
+    dev = CredentialEntry("cycling-site", "http://localhost:8000", "me@x")
+    assert _find_credential([prod, dev], "cycling-site", "me@x") is None
+    target = UploadTarget("cycling-site", "cycling-site", "me@x")
+    assert _target_label(target, [prod, dev]).endswith("[two alike: rename one]")
+    store.save_credentials([prod, dev])
+    store.save_targets([target])
+    tab = _upload_tab(qtbot, store)
+    assert tab._resolve_targets() == (
+        [],
+        ["cycling-site / cycling-site (two accounts alike: rename one)"],
+    )
 
 
 def test_find_credential_does_not_fall_back_on_login_mismatch() -> None:

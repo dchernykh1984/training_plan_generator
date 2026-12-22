@@ -347,14 +347,20 @@ def _keepass_provider(
     return cache[path]
 
 
+def _alike(
+    entries: list[CredentialEntry], service: str, login: str
+) -> list[CredentialEntry]:
+    return [e for e in entries if e.service == service and e.login == login]
+
+
 def _find_credential(
     entries: list[CredentialEntry], service: str, login: str
 ) -> CredentialEntry | None:
-    """Resolve a target's (service, login) reference to a stored credential."""
-    for entry in entries:
-        if entry.service == service and entry.login == login:
-            return entry
-    return None
+    """Resolve a target's (service, login) reference to a stored credential --
+    none where two match (a file loaded with two alike): the first could be
+    another site's, and its token would go there."""
+    found = _alike(entries, service, login)
+    return found[0] if len(found) == 1 else None
 
 
 def _target_label(target: UploadTarget, entries: list[CredentialEntry]) -> str:
@@ -370,8 +376,10 @@ def _target_label(target: UploadTarget, entries: list[CredentialEntry]) -> str:
     )
     if target.member is not None:
         label += f", member {target.member}"
-    cred = _find_credential(entries, target.credential_service, target.credential_login)
-    return label if cred is not None else label + "  [missing]"
+    found = len(_alike(entries, target.credential_service, target.credential_login))
+    if found > 1:
+        return label + "  [two alike: rename one]"
+    return label if found else label + "  [missing]"
 
 
 def _keepass_paths(credentials: list[CredentialEntry]) -> list[str]:
@@ -1032,7 +1040,11 @@ class UploadTab(QWidget):
                 entries, target.credential_service, target.credential_login
             )
             if cred is None:
-                missing.append(f"{target.connector} / {target.credential_service}")
+                twins = _alike(
+                    entries, target.credential_service, target.credential_login
+                )
+                why = " (two accounts alike: rename one)" if twins else ""
+                missing.append(f"{target.connector} / {target.credential_service}{why}")
             else:
                 resolved.append(
                     ResolvedTarget(target.connector, cred, member=target.member)
