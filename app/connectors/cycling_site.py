@@ -83,6 +83,8 @@ class CyclingSiteConnector(WorkoutConnector):
         self.member: int | None = None
         self._origin = ""
         self._session: requests.Session | None = None
+        # The workouts this run sent, by the id the site gave each.
+        self._sent: dict[str, str] = {}
 
     @property
     def connector_name(self) -> str:
@@ -170,4 +172,12 @@ class CyclingSiteConnector(WorkoutConnector):
                 f"{self._origin} refused {payload.get('name')!r}: "
                 f"HTTP {response.status_code} {_detail(response)}"
             )
-        return str(response.json()[0]["id"])
+        workout_id = str(response.json()[0]["id"])
+        # The site keeps one workout of a name a day: a second one replaced the first.
+        if workout_id in self._sent:
+            raise RuntimeError(
+                f"{payload.get('name')!r} on {day} replaced the workout of that name"
+                " sent before it: the site keeps one workout of a name a day"
+            )
+        self._sent[workout_id] = str(payload.get("name"))
+        return workout_id
