@@ -855,7 +855,7 @@ def test_target_dialog_asks_the_site_for_a_member_a_coach_plans_for(qtbot) -> No
     assert dlg.result_target().member is None  # only the site takes one
 
 
-@pytest.mark.parametrize("typed", ["1,234", "1.000", "1\u00a0000"])
+@pytest.mark.parametrize("typed", ["1,234", "1.000", "1\u00a0000", "42 ", " 42"])
 def test_target_dialog_s_member_id_takes_digits_alone(qtbot, typed) -> None:
     # (review) a locale's group separator passed the field and then failed silently
     site = CredentialEntry("cycling-site", "https://universalbicycle.team", "coach")
@@ -863,10 +863,20 @@ def test_target_dialog_s_member_id_takes_digits_alone(qtbot, typed) -> None:
     qtbot.addWidget(dlg)
     dlg._connector.setCurrentText("cycling-site")
     qtbot.keyClicks(dlg._member, typed)
-    assert dlg._member.text().isdigit() or not dlg._member.text()
-    assert dlg.result_target().member == (
-        int(dlg._member.text()) if dlg._member.text() else None
-    )
+    shown = dlg._member.text().strip()
+    assert shown.isdigit() or not shown
+    assert dlg.result_target().member == (int(shown) if shown else None)
+
+
+def test_target_dialog_s_member_id_pasted_with_spaces_is_kept(qtbot) -> None:
+    # (review) "42 " pasted from a spreadsheet was refused whole: the coach's own
+    # Training took the workouts
+    site = CredentialEntry("cycling-site", "https://universalbicycle.team", "coach")
+    dlg = TargetDialog([site])
+    qtbot.addWidget(dlg)
+    dlg._connector.setCurrentText("cycling-site")
+    dlg._member.insert(" 42 ")
+    assert dlg.result_target().member == 42
 
 
 def test_target_dialog_needs_a_folder_for_erg_files(qtbot) -> None:
