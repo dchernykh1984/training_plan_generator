@@ -99,6 +99,8 @@ def test_an_unreachable_site_says_so():
         ("https://evil.example\\@universalbicycle.team", "https://host"),
         ("https://evil.example@universalbicycle.team", "https://host"),
         ("http://[::1:8000", "https://host"),  # unreadable: refused, no traceback
+        ("https://universalbicycle.team..", "https://host"),  # an empty label
+        ("https://universalbicycle.team\u3000", "https://host"),  # a space in the host
     ],
 )
 def test_an_address_the_token_should_not_go_to_is_refused_before_any_request(
@@ -212,3 +214,9 @@ def test_a_token_that_is_empty_or_not_ascii_is_refused_without_saying_it():
 def test_upload_needs_a_login_first():
     with pytest.raises(RuntimeError, match="Not logged in"):
         _connector().upload({"name": "W"})
+
+
+def test_a_host_urllib3_refuses_says_the_site_could_not_be_reached():
+    # (review) urllib3's own refusal, a ValueError, ended the CLI in a traceback
+    with pytest.raises(RuntimeError, match="could not be reached"):
+        _logged_in(ValueError("label empty or too long"))

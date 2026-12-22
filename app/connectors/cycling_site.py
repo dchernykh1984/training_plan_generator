@@ -41,6 +41,9 @@ def site_origin(site: str) -> str:
         or not host
         or "@" in address.netloc
         or "\\" in site
+        # a label left empty or a space inside: no host a request could reach
+        or ".." in host
+        or any(ch.isspace() for ch in host)
     ):
         raise RuntimeError(needed)
     if address.scheme == "http" and host not in _LOCAL:
@@ -149,7 +152,10 @@ class CyclingSiteConnector(WorkoutConnector):
                     allow_redirects=False,
                 )
             )
-        except requests.RequestException as e:
+        except (
+            requests.RequestException,
+            ValueError,
+        ) as e:  # urllib3 refuses some hosts
             raise RuntimeError(f"{origin} could not be reached: {e}") from e
         if response.status_code == 401:
             raise RuntimeError(f"{origin} does not take the token of {creds.login!r}")
