@@ -155,6 +155,19 @@ def test_a_refused_workout_says_the_site_s_reason():
         connector.upload({"name": "W", "steps": []})
 
 
+def test_a_second_workout_of_a_name_and_day_in_one_run_says_it_replaced_the_first():
+    # The site keeps one workout of a name a day: the second came back with the
+    # first one's id, and the first was gone.
+    day = datetime.date(2026, 12, 24)
+    connector, _ = _logged_in(
+        _response({}),
+        posts=[_response([{"id": 42}], 201), _response([{"id": 42}], 201)],
+    )
+    assert connector.upload({"name": "W"}, day) == "42"
+    with pytest.raises(RuntimeError, match="replaced the workout of that name"):
+        connector.upload({"name": "W"}, day)
+
+
 def test_upload_needs_a_login_first():
     with pytest.raises(RuntimeError, match="Not logged in"):
         _connector().upload({"name": "W"})
