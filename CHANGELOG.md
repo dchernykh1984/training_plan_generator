@@ -1,5 +1,44 @@
 # Changelog
 
+## [0.4.0](https://github.com/dchernykh1984/training_plan_generator/compare/v0.3.2...v0.4.0) (2026-12-22)
+
+
+### Features
+
+* **cli:** the cycling-site connector takes the site's address and a coach's member, and finds its account by the site's host ([7dba0e6](https://github.com/dchernykh1984/training_plan_generator/commit/7dba0e610040e7e7d98637f5e386eb9946750a72))
+* **connectors:** put workouts into a member's Training on a cycling-site site with their personal token ([1ab7bcb](https://github.com/dchernykh1984/training_plan_generator/commit/1ab7bcbc011cde657acf8ed853ef2a5828a9a76d))
+* **gui:** a cycling-site target sends to its credential's site and takes a coach's member id ([181c398](https://github.com/dchernykh1984/training_plan_generator/commit/181c39845239d43f3869e8350b5791775f1c5a2c))
+
+
+### Bug Fixes
+
+* **connectors:** a KeePass site entry with no password is refused as an empty token, not a crash ([20ece1f](https://github.com/dchernykh1984/training_plan_generator/commit/20ece1fb6ef8d0d5174cb468e5499b13c5812931))
+* **connectors:** a local https site keeps the environment's CA bundle: only plain http is kept off proxies ([e458dfb](https://github.com/dchernykh1984/training_plan_generator/commit/e458dfb6aa3ace59dab57c026bacb8002b8bfc6d))
+* **connectors:** a local site's token is never handed to a proxy the environment names ([68f5a0d](https://github.com/dchernykh1984/training_plan_generator/commit/68f5a0de5a6f6287effddfaa04231a27f208f795))
+* **connectors:** a second workout of a name and day in one run is not sent, so the first stays on the site ([584e442](https://github.com/dchernykh1984/training_plan_generator/commit/584e442e5dcd8b7ae195fade54a1dcbd523ba51f))
+* **connectors:** a second workout of a name and day in one run says it replaced the first on the site ([b283b5a](https://github.com/dchernykh1984/training_plan_generator/commit/b283b5ab78ef35fb313246ef3107780f6eb6b314))
+* **connectors:** a site address with a user part or a backslash, or one urllib cannot read, is refused, its origin built from the host read ([df784ed](https://github.com/dchernykh1984/training_plan_generator/commit/df784edc42e3a4886133ffae67824ebdd02c5dee))
+* **connectors:** a site host with an empty label or a space is refused, and a host urllib3 refuses says the site could not be reached ([0ce12e2](https://github.com/dchernykh1984/training_plan_generator/commit/0ce12e2d3ceabbca3dd6b83f120bee690ea396a5))
+* **connectors:** a site token that is empty or not printable ASCII is refused with the right words, never crashing the run ([098a87b](https://github.com/dchernykh1984/training_plan_generator/commit/098a87bfaa936d686bdc27ebbeb21f20bb3a64e2))
+* **connectors:** a site token with a space or a line break inside is refused without being shown ([c895c37](https://github.com/dchernykh1984/training_plan_generator/commit/c895c37fcaeee5cc2b8933cc591dab509fa5a824))
+* **connectors:** a site's token goes only to the site its account was kept for, at its own address, over https and never after a redirect ([41944a4](https://github.com/dchernykh1984/training_plan_generator/commit/41944a4c8f67013bd65ac93a452176447817ad2e))
+* **connectors:** the site's token is the requests' own auth, so no ~/.netrc entry takes its place ([cf7397f](https://github.com/dchernykh1984/training_plan_generator/commit/cf7397f866f77bf25d154292df3521a313f67ef2))
+* **credentials:** a site's account is found by its own host in any case and written in any form, before a host that merely appears in another's address ([d154907](https://github.com/dchernykh1984/training_plan_generator/commit/d1549074314b18a32badb8add2d8c4552994f345))
+* **gui:** a KeePass credential's URL says it is a cycling-site site's address ([0be8df2](https://github.com/dchernykh1984/training_plan_generator/commit/0be8df26221558002362c82d5306fcae74d5259d))
+* **gui:** a member id pasted with spaces or a line break is kept, not dropped ([fefa5f6](https://github.com/dchernykh1984/training_plan_generator/commit/fefa5f6a896b9578e51fecf242395bd416cb3f60))
+* **gui:** a member id takes digits alone, so a locale's group separator cannot drop a target silently ([70466ad](https://github.com/dchernykh1984/training_plan_generator/commit/70466ad04161cebb5560dbf3f5bdd08a6e804004))
+* **gui:** a second account of one name and login is refused, since a target could not tell the two apart ([c947c54](https://github.com/dchernykh1984/training_plan_generator/commit/c947c54ff71fa160e0a2bc601e6e750165a425da))
+* **gui:** a target whose name and login two accounts share is not sent, rather than to the first, perhaps another site ([28e52d2](https://github.com/dchernykh1984/training_plan_generator/commit/28e52d2b23bbd998f78aee0866ed50119d33c70c))
+* **gui:** an account refused as a second alike is asked again with what was typed, with advice for a KeePass entry ([5df4823](https://github.com/dchernykh1984/training_plan_generator/commit/5df48238a9bb3323947fa3eb4234edbf943a01cb))
+* **gui:** two accounts alike are told apart by the right advice, a KeePass entry's by its login ([43d292a](https://github.com/dchernykh1984/training_plan_generator/commit/43d292aaa6743894fd940ec1e190a99475439b92))
+
+
+### Documentation
+
+* the cycling-site connector, its token, its site address and a coach's member ([d2f0db8](https://github.com/dchernykh1984/training_plan_generator/commit/d2f0db8f9253d9d7e74bf70677780a49b62d56ac))
+* the site's limits whole, and what a run does with two workouts of a name and day ([f9253f4](https://github.com/dchernykh1984/training_plan_generator/commit/f9253f41ec16f4109353fd04a5ba147a21f45e92))
+* the site's limits, its address, a member's id and its KeePass entry ([948c39d](https://github.com/dchernykh1984/training_plan_generator/commit/948c39da84ebdacb66da4febe627e11f20a8cc68))
+
 ## [0.3.2](https://github.com/dchernykh1984/training_plan_generator/compare/v0.3.1...v0.3.2) (2026-11-15)
 
 
