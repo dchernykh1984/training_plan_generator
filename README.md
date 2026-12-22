@@ -173,7 +173,7 @@ Ready-to-edit starting points in the `templates/` folder:
 | File | Description |
 |---|---|
 | [`templates/workout_garmin.json`](templates/workout_garmin.json) | Workout plan template (warmup, repeat block, cooldown; all target types) |
-| [`templates/credentials.json`](templates/credentials.json) | JSON credentials file template for Garmin Connect and intervals.icu |
+| [`templates/credentials.json`](templates/credentials.json) | JSON credentials file template for Garmin Connect, intervals.icu and a cycling-site site |
 | [`templates/keepass_entry.md`](templates/keepass_entry.md) | Guide for setting up the KeePass entry (Title, URL, Username, Password) |
 
 ### Graphical interface
@@ -203,9 +203,10 @@ The window has two tabs:
 - **Upload** - pick a plan file, then build a table of **upload targets**. Each row
   is one destination: a connector plus one of the credentials from the Credentials
   tab. A connector that writes files (`zwift`, `erg-file`, `fit-file`) takes a
-  folder instead of a credential. Pressing **Upload** sends *every workout in the
-  file* to *every target in the table*; progress and warnings appear in the log
-  pane below the button.
+  folder instead of a credential; `cycling-site` also takes an optional **Member
+  id** - a coach's mentored member, whose Training the workouts go to. Pressing
+  **Upload** sends *every workout in the file* to *every target in the table*;
+  progress and warnings appear in the log pane below the button.
 
 Double-clicking a row in either table opens it for editing.
 
@@ -252,6 +253,21 @@ To upload to [intervals.icu](https://intervals.icu) instead, pass `--connector i
 uv run training-plan-generator upload \
   --plan templates/workout_garmin.json \
   --connector intervals \
+  --credentials-provider json \
+  --creds-json templates/credentials.json
+```
+
+To put workouts into your Training on a
+[cycling-site](https://github.com/dchernykh1984/cycling-site) site, such as
+universalbicycle.team, pass `--connector cycling-site` with the site's address; a coach
+adds `--member ID` to plan the Training of a member they mentor (see the cycling-site
+notes under [JSON plan format](#json-plan-format)):
+
+```bash
+uv run training-plan-generator upload \
+  --plan templates/workout_garmin.json \
+  --connector cycling-site \
+  --site-url https://universalbicycle.team \
   --credentials-provider json \
   --creds-json templates/credentials.json
 ```
@@ -446,6 +462,26 @@ Valid value ranges:
   import it into an app that reads FIT workouts. Files are named like the Zwift
   ones.
 
+**cycling-site notes**
+
+- Authentication uses the site's personal API token: on the site open your profile's
+  **API access** card and press **Generate token** (it needs a confirmed e-mail).
+  Store the token as the credential's password; the login is only a label. The CLI
+  looks the entry up by service (JSON) or Title (KeePass) `cycling-site` and a URL
+  containing the site's host, e.g. `https://universalbicycle.team`; in the GUI the
+  credential's URL is the site's address, and a KeePass entry is found by its host.
+- The site takes the plan as this tool reads it, so nothing is lost: step types and
+  names, time, distance and open steps, power, heart-rate and cadence ranges,
+  repeats, the description and the day. Only `cycling` plans are taken.
+- A plan with a `date` lands on that day of your Training; sending a workout of the
+  same name for the same day again replaces it. A plan without a `date` is added to
+  the undated ones.
+- A coach puts workouts into the Training of a member they mentor with their own
+  token and the member's id (`--member ID`, or **Member id** on the GUI's target); the
+  site refuses a member the coach does not mentor.
+- The site's virtual ride rides the workouts, and from Training the member sends them
+  on to intervals.icu.
+
 ### Adapter warning/fallback contract
 
 Adapters return warnings in `AdapterResult.warnings` rather than raising exceptions
@@ -478,6 +514,7 @@ logs/
     <slug>.zwift.json           Zwift payload (the .zwo text and its name)
     <slug>.erg-file.json        ERG payload (the .erg text and its name)
     <slug>.fit-file.json        FIT payload (the file in base64 and its name)
+    <slug>.cycling-site.json    cycling-site payload (the plan file's own workout)
     <slug>.source.json          original source plan JSON
   training_plan_generator.log   append log across all runs
 ```
@@ -496,6 +533,9 @@ entry. No changes to CLI, cache, or orchestration are needed in either case:
   the name to `CONNECTOR_TYPES` in `app/gui/config_store.py`. A connector that
   writes files subclasses `FolderConnector` instead; its adapter returns the file
   as `{"name", "content"}` (or `"content_base64"` for binary files).
+  A connector that needs more than a credential - `cycling-site`'s site address and
+  member - also takes its own options in `app/cli.py` and fields on the GUI's
+  `UploadTarget`.
 - **New credential provider:** implement `CredentialProvider` and
   `CredentialProviderFactory` in `app/credentials/`, add the factory instance to
   `PROVIDER_FACTORIES` in `app/credentials/registry.py`. The factory's
