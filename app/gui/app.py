@@ -353,6 +353,13 @@ def _alike(
     return [e for e in entries if e.service == service and e.login == login]
 
 
+def _twin_advice(twins: list[CredentialEntry]) -> str:
+    """What tells two accounts alike apart: a KeePass entry is found by its Title,
+    so its login (user name) is what can differ; another account is renamed."""
+    keepass = any(t.source == "keepass" for t in twins)
+    return "give one another login" if keepass else "rename one"
+
+
 def _find_credential(
     entries: list[CredentialEntry], service: str, login: str
 ) -> CredentialEntry | None:
@@ -376,9 +383,9 @@ def _target_label(target: UploadTarget, entries: list[CredentialEntry]) -> str:
     )
     if target.member is not None:
         label += f", member {target.member}"
-    found = len(_alike(entries, target.credential_service, target.credential_login))
-    if found > 1:
-        return label + "  [two alike: rename one]"
+    found = _alike(entries, target.credential_service, target.credential_login)
+    if len(found) > 1:
+        return label + f"  [two alike: {_twin_advice(found)}]"
     return label if found else label + "  [missing]"
 
 
@@ -1061,7 +1068,7 @@ class UploadTab(QWidget):
                 twins = _alike(
                     entries, target.credential_service, target.credential_login
                 )
-                why = " (two accounts alike: rename one)" if twins else ""
+                why = f" (two accounts alike: {_twin_advice(twins)})" if twins else ""
                 missing.append(f"{target.connector} / {target.credential_service}{why}")
             else:
                 resolved.append(
@@ -1101,8 +1108,8 @@ class UploadTab(QWidget):
             QMessageBox.warning(
                 self,
                 "Missing credentials",
-                "These targets reference credentials that no longer exist:\n"
-                + "\n".join(missing),
+                "These targets have no credential of their own -- none, or two"
+                " alike:\n" + "\n".join(missing),
             )
             return
 

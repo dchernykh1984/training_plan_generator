@@ -135,6 +135,13 @@ def test_two_accounts_alike_resolve_to_none_and_say_so(
     assert _find_credential([prod, dev], "cycling-site", "me@x") is None
     target = UploadTarget("cycling-site", "cycling-site", "me@x")
     assert _target_label(target, [prod, dev]).endswith("[two alike: rename one]")
+    # a KeePass entry is found by its Title: its login is what can differ
+    kept = CredentialEntry(
+        "cycling-site", "", "me@x", source="keepass", keepass_path="/db.kdbx"
+    )
+    assert _target_label(target, [prod, kept]).endswith(
+        "[two alike: give one another login]"
+    )
     store.save_credentials([prod, dev])
     store.save_targets([target])
     tab = _upload_tab(qtbot, store)
@@ -1165,7 +1172,7 @@ def test_upload_tab_warns_when_target_credential_missing(
     tab = _upload_tab(qtbot, store)
     tab._plan_path.setText(str(_plan_file(tmp_path, _VALID_PLAN)))
     tab._run_upload()
-    assert any("no longer exist" in w for w in warned)
+    assert any("no credential of their own" in w for w in warned)
     assert tab._worker is None
 
 
