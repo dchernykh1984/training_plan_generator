@@ -16,6 +16,8 @@ PySide6 GUI (`app/gui/app.py`, `training-plan-generator-gui`). Plan shapes live 
   `fix`, `perf` and `docs` each cut a release and show in the changelog (a `docs`-only
   merge still bumps the patch version); `chore`/`ci`/`build`/`test`/`style`/`refactor`
   do not.
+- Only the ten newest releases and builds stay: each release deletes the older ones, their
+  tags stay (`keep-ten-builds` in `release-please.yml`).
 - ASCII only in tracked files (`uv.lock` and `CHANGELOG.md` are exempt). A pre-commit
   hook and the `.claude` PostToolUse guard both enforce it. Chat in any language; files
   stay ASCII.
